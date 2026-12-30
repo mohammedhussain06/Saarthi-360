@@ -1,0 +1,169 @@
+"""Offline test suite for TC Franchise Copilot (PII redaction, quote guardrail, HITL)."""
+
+from __future__ import annotations
+
+import io
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from docx import Document
+from langgraph.types import Command
+
+from src.config import set_llm_override
+from src.graph import build_graph, build_initial_state
+from src.guardrails import redact_pii, verify_cv_quotes
+from src.parsers import extract_text_from_upload
+from src.schemas import CVAnalysisLLM, JDGuide, ScreeningQuestion, SkillEvidence
+
+
+@pytest.fixture(autouse=True)
+def reset_llm():
+    set_llm_override(None)
+    yield
+    set_llm_override(None)
+
+
+class _FakeStructured:
+    def __init__(self, schema: Any, handler: Any) -> None:
+        self.schema = schema
+        self.handler = handler
+
+    def invoke(self, messages: list[Any]) -> Any:
+        return self.handler(self.schema, messages)
+
+
+class _FakeLLM:
+    def __init__(self, cv_checks: list[SkillEvidence] | None = None) -> None:
+        self.cv_checks = cv_checks
+
+    def _handle(self, schema: Any, messages: list[Any]) -> Any:
+        if schema is JDGuide:
+            return JDGuide(
+                role_title="Senior Relationship Manager",
+                domain_summary="Manages HNI wealth portfolios and regulatory compliance in Mumbai.",
+                must_have_skills=["NISM Series V-A", "AUM INR 30 Cr+"],
+                good_to_have_skills=["PMS"],
+                red_flags_to_watch=["Retail teller ops only"],
+                screening_questions=[
+                    ScreeningQuestion(question="What AUM did you manage?", good_answer_hint="30 Cr+ HNI portfolio."),
+                    ScreeningQuestion(question="Is your NISM V-A active?", good_answer_hint="Valid license date."),
+                    ScreeningQuestion(question="How do you run SEBI KYC?", good_answer_hint="Risk profiling before onboarding."),
+                ],
+            )
+        if schema is CVAnalysisLLM:
+            payload = json.loads(str(messages[-1].content))
+            # Confirm PII was redacted before LLM ever saw the CV text
+            assert "ananya@example.com" not in payload["redacted_cv"]
+            assert "98201" not in payload["redacted_cv"]
+            checks = self.cv_checks or [
+                SkillEvidence(
+                    requirement="NISM Series V-A",
+                    status="Matched",
+                    evidence_quote="Active NISM Series V-A Mutual Fund Distributor certified",
+                ),
+                SkillEvidence(
+                    requirement="AUM INR 30 Cr+",
+                    status="Matched",
+                    evidence_quote="managing an HNI portfolio of INR 65 Cr AUM",
+                ),
+            ]
+            return CVAnalysisLLM(skill_checks=checks, follow_up_questions=["Confirm notice period."])
+        raise ValueError(f"Unsupported schema: {schema}")
+
+    def with_structured_output(self, schema: Any) -> _FakeStructured:
+        return _FakeStructured(schema, self._handle)
+
+
+def test_pii_redaction_strips_email_phone_url():
+    raw = "Call +91 98201 44510 or email test.user@example.com or visit https://linkedin.com/in/test"
+    cleaned, counts = redact_pii(raw)
+    assert "test.user@example.com" not in cleaned
+    assert "98201" not in cleaned
+    assert "https://linkedin.com" not in cleaned
+    assert counts == {"emails": 1, "urls": 1, "phones": 1}
+
+
+def test_quote_verifier_removes_hallucinated_skill_quotes():
+    cv = "Managed retail branch cash reconciliation in Pune."
+    checks = [
+        {
+            "requirement": "NISM Series V-A",
+            "status": "Matched",
+            "evidence_quote": "Holds NISM Series V-A license",  # Hallucinated: NOT in CV!
+        },
+        {
+            "requirement": "Branch Operations",
+            "status": "Matched",
+            "evidence_quote": "retail branch cash reconciliation",
+        },
+    ]
+    out = verify_cv_quotes(checks, cv)
+    assert out["unverified_claims_removed"] == ["NISM Series V-A"]
+    assert out["matched_count"] == 1
+    assert out["missing_count"] == 1
+    assert out["coverage_pct"] == 50.0
+
+
+def test_e2e_hitl_pause_and_resume():
+    set_llm_override(_FakeLLM())
+    graph = build_graph()
+    config = {"configurable": {"thread_id": "tc-test-1"}}
+
+    cv_text = (
+        "Ananya | ananya@example.com | +91 98201 44510\n"
+        "Currently managing an HNI portfolio of INR 65 Cr AUM.\n"
+        "Active NISM Series V-A Mutual Fund Distributor certified."
+    )
+    paused = graph.invoke(build_initial_state("Need RM in Mumbai", cv_text), config=config)
+    assert "__interrupt__" in paused
+
+    resumed = graph.invoke(
+        Command(resume={"decision": "Shortlist for Head Office", "notes": "30 day notice, fluent Hindi."}),
+        config=config,
+    )
+    assert "__interrupt__" not in resumed
+    brief = resumed["client_brief"]
+    assert brief["partner_decision"] == "Shortlist for Head Office"
+    assert "100.0%" in brief["verified_match_summary"]
+    assert any("30 day notice" in line for line in brief["gaps_and_call_notes"])
+
+
+def test_docx_upload_extracts_paragraphs_and_tables():
+    doc = Document()
+    doc.add_paragraph("Ananya Deshmukh — Wealth Manager")
+    table = doc.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = "NISM Series V-A"
+    table.rows[0].cells[1].text = "INR 65 Cr AUM"
+    buf = io.BytesIO()
+    doc.save(buf)
+
+    text = extract_text_from_upload("ananya_cv.docx", buf.getvalue())
+    assert "Wealth Manager" in text
+    assert "NISM Series V-A" in text
+    assert "INR 65 Cr AUM" in text
+
+
+def test_image_upload_uses_multimodal_ocr_and_handles_pdf(monkeypatch: pytest.MonkeyPatch):
+    class _VisionFakeLLM:
+        def invoke(self, messages: list[Any]) -> Any:
+            content = messages[0].content
+            assert any(part.get("type") == "image_url" for part in content)
+            return SimpleNamespace(content="Rohan Kulkarni\nExperience: 5 years in BFSI")
+
+    set_llm_override(_VisionFakeLLM())
+    ocr_text = extract_text_from_upload("resume_photo.jpg", b"\xff\xd8\xff\xe0fake-jpeg-bytes")
+    assert "Rohan Kulkarni" in ocr_text
+    assert "5 years in BFSI" in ocr_text
+
+    # Mock PdfReader for pure-Python offline PDF test
+    import src.parsers as parsers_mod
+
+    class _FakePdfReader:
+        def __init__(self, stream: Any) -> None:
+            self.pages = [SimpleNamespace(extract_text=lambda: "Page 1: Senior RM Mumbai")]
+
+    monkeypatch.setattr(parsers_mod, "PdfReader", _FakePdfReader)
+    pdf_text = extract_text_from_upload("candidate.pdf", b"%PDF-1.4 fake")
+    assert "Senior RM Mumbai" in pdf_text

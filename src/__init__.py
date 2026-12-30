@@ -1,0 +1,1 @@
+"""TC Franchise Copilot package."""
