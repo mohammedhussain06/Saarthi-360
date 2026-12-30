@@ -30,27 +30,42 @@ def set_llm_override(llm: Optional[Any]) -> None:
     _LLM_OVERRIDE = llm
 
 
+def _resolve_api_key() -> str:
+    """Resolve Gemini API key from environment variables or Streamlit secrets."""
+    key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+    if key:
+        return key
+    try:
+        import streamlit as st
+
+        return str(st.secrets.get("GEMINI_API_KEY") or st.secrets.get("GOOGLE_API_KEY") or "")
+    except Exception:
+        return ""
+
+
 def get_llm(model_name: Optional[str] = None) -> Any:
     """Return a rate-limited Gemini chat model with automatic fallback."""
     if _LLM_OVERRIDE is not None:
         return _LLM_OVERRIDE
 
-    if not GEMINI_API_KEY:
+    api_key = _resolve_api_key()
+    if not api_key:
         raise ValueError("Missing GEMINI_API_KEY. Copy .env.example to .env and add your key.")
 
-    chosen = model_name or GEMINI_MODEL
+    chosen = model_name or os.getenv("GEMINI_MODEL", GEMINI_MODEL)
+    fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", GEMINI_FALLBACK_MODEL)
     primary = ChatGoogleGenerativeAI(
         model=chosen,
-        api_key=GEMINI_API_KEY,
+        api_key=api_key,
         temperature=0,
         max_retries=2,
         rate_limiter=_RATE_LIMITER,
     )
 
-    if GEMINI_FALLBACK_MODEL and chosen != GEMINI_FALLBACK_MODEL:
+    if fallback_model and chosen != fallback_model:
         fallback = ChatGoogleGenerativeAI(
-            model=GEMINI_FALLBACK_MODEL,
-            api_key=GEMINI_API_KEY,
+            model=fallback_model,
+            api_key=api_key,
             temperature=0,
             max_retries=2,
             rate_limiter=_RATE_LIMITER,
