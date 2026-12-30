@@ -10,6 +10,7 @@ import streamlit as st
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from src.exporter import format_brief_markdown, render_brief_jpeg, render_brief_pdf
 from src.graph import build_graph, build_initial_state
 from src.parsers import SUPPORTED_EXTENSIONS, extract_text_from_upload
 
@@ -79,26 +80,6 @@ def _handle_upload(uploaded_file: Any, text_key: str, sig_key: str) -> None:
         st.session_state.run_error = None
     except Exception as exc:
         st.session_state.run_error = str(exc)
-
-
-def _format_brief_markdown(brief: dict[str, Any]) -> str:
-    lines = [
-        f"# Saarthi 360 — Candidate Submission Brief: {brief.get('role_title', '')}",
-        f"**Partner Decision:** {brief.get('partner_decision', '')}",
-        "",
-        "## Verified Match Summary",
-        brief.get("verified_match_summary", ""),
-        "",
-        "## Key Strengths (Quoted from CV)",
-    ]
-    for s in brief.get("key_strengths_with_proof") or []:
-        lines.append(f"- {s}")
-    lines.extend(["", "## Skill Gaps"])
-    for g in brief.get("skill_gaps") or []:
-        lines.append(f"- {g}")
-    lines.extend(["", "## Recruiter Notes", brief.get("recruiter_notes") or "No additional call notes entered."])
-    lines.extend(["", "## Next Step", brief.get("recommended_next_step", "")])
-    return "\n".join(lines) + "\n"
 
 
 def _friendly_error_message(exc: Exception) -> str:
@@ -295,13 +276,32 @@ def main() -> None:
 
             st.info(f"**Next Step:** {brief.get('recommended_next_step', '')}")
 
-        md_text = _format_brief_markdown(brief)
-        st.download_button(
-            "Download Submission Brief (.md)",
+        md_text = format_brief_markdown(brief)
+        pdf_bytes = render_brief_pdf(brief)
+        jpg_bytes = render_brief_jpeg(brief)
+
+        dl1, dl2, dl3 = st.columns(3)
+        dl1.download_button(
+            "Download Markdown (.md)",
             data=md_text,
             file_name="saarthi360_submission_brief.md",
             mime="text/markdown",
+            use_container_width=True,
+        )
+        dl2.download_button(
+            "Download PDF (.pdf)",
+            data=pdf_bytes,
+            file_name="saarthi360_submission_brief.pdf",
+            mime="application/pdf",
             type="primary",
+            use_container_width=True,
+        )
+        dl3.download_button(
+            "Download Image (.jpg)",
+            data=jpg_bytes,
+            file_name="saarthi360_submission_brief.jpg",
+            mime="image/jpeg",
+            use_container_width=True,
         )
         return
 

@@ -305,3 +305,27 @@ def test_quota_and_api_key_error_messages():
 
     generic_msg = "Could not process the JD/CV right now. Please try again."
     assert _friendly_error_message(RuntimeError("Unexpected gemini response format")) == generic_msg
+
+
+def test_brief_exporters_produce_valid_pdf_jpeg_and_markdown():
+    from src.exporter import format_brief_markdown, render_brief_jpeg, render_brief_pdf
+
+    sample_brief = {
+        "role_title": "Senior Relationship Manager — Wealth & BFSI",
+        "partner_decision": "Shortlist for Head Office",
+        "verified_match_summary": "Verified 2 full and 0 partial matches out of 2 requirements (100.0% coverage).",
+        "key_strengths_with_proof": ['NISM Series V-A (Matched): "Active NISM Series V-A Mutual Fund Distributor"'],
+        "skill_gaps": ["No major skill gaps identified."],
+        "recruiter_notes": "Confirmed 30-day notice period.",
+        "recommended_next_step": "Submit candidate profile to Head Office.",
+    }
+
+    md_out = format_brief_markdown(sample_brief)
+    assert "## Recruiter Notes" in md_out
+    assert "Confirmed 30-day notice period." in md_out
+
+    pdf_bytes = render_brief_pdf(sample_brief)
+    assert pdf_bytes.startswith(b"%PDF-")
+
+    jpg_bytes = render_brief_jpeg(sample_brief)
+    assert jpg_bytes.startswith(b"\xff\xd8\xff")
