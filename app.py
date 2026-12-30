@@ -91,9 +91,10 @@ def _format_brief_markdown(brief: dict[str, Any]) -> str:
     ]
     for s in brief.get("key_strengths_with_proof") or []:
         lines.append(f"- {s}")
-    lines.extend(["", "## Gaps & Recruiter Call Notes"])
-    for g in brief.get("gaps_and_call_notes") or []:
+    lines.extend(["", "## Skill Gaps"])
+    for g in brief.get("skill_gaps") or []:
         lines.append(f"- {g}")
+    lines.extend(["", "## Recruiter Notes", brief.get("recruiter_notes") or "No additional call notes entered."])
     lines.extend(["", "## Next Step", brief.get("recommended_next_step", "")])
     return "\n".join(lines) + "\n"
 
@@ -219,17 +220,24 @@ def main() -> None:
 
         with st.container(border=True):
             st.subheader("3. Partner Review & Decision (Human-in-the-Loop)")
-            with st.form("partner_decision_form"):
-                decision = st.radio(
-                    "Your Decision",
-                    ["Shortlist for Head Office", "Hold / Needs Clarification"],
-                    horizontal=True,
+            decision = st.radio(
+                "Your Decision",
+                ["Shortlist for Head Office", "Hold / Needs Clarification"],
+                horizontal=True,
+                key="partner_decision_radio",
+            )
+            coverage_pct = float(cv_match.get("coverage_pct", 0.0))
+            if coverage_pct < 50.0 and "shortlist" in decision.lower():
+                st.warning(
+                    f"Low verified coverage ({coverage_pct}% < 50%). "
+                    "Please verify missing skills on the call and explain your reasoning in the notes below before shortlisting."
                 )
-                notes = st.text_area(
-                    "Phone Screening Notes",
-                    placeholder="e.g. Candidate confirmed notice period is 30 days and active NISM V-A license.",
-                )
-                submitted = st.form_submit_button("Finalize Submission Brief", type="primary")
+            notes = st.text_area(
+                "Phone Screening Notes",
+                placeholder="e.g. Candidate confirmed notice period is 30 days and active NISM V-A license.",
+                key="partner_notes_input",
+            )
+            submitted = st.button("Finalize Submission Brief", type="primary")
 
         if submitted:
             try:
@@ -243,6 +251,14 @@ def main() -> None:
     # --- SCREEN 3: Final Head Office / Client Brief ---
     if st.session_state.final_state is not None:
         brief = st.session_state.final_state.get("client_brief") or {}
+        cv_match_final = st.session_state.final_state.get("cv_match") or {}
+        cov_final = float(cv_match_final.get("coverage_pct", 0.0))
+        if cov_final < 50.0 and "shortlist" in str(brief.get("partner_decision", "")).lower():
+            st.warning(
+                f"Low coverage alert: candidate was shortlisted with {cov_final}% verified CV coverage (< 50%). "
+                "Review the recruiter notes below before sending to Head Office."
+            )
+
         with st.container(border=True):
             st.subheader(f"Submission Brief — {brief.get('role_title', '')}")
             st.markdown(f"**Partner Decision:** `{brief.get('partner_decision', '')}`")
@@ -252,9 +268,12 @@ def main() -> None:
             for item in brief.get("key_strengths_with_proof") or []:
                 st.markdown(f"- {item}")
 
-            st.markdown("**Gaps & Recruiter Call Notes**")
-            for item in brief.get("gaps_and_call_notes") or []:
+            st.markdown("**Skill Gaps**")
+            for item in brief.get("skill_gaps") or []:
                 st.markdown(f"- {item}")
+
+            st.markdown("**Recruiter Notes**")
+            st.write(brief.get("recruiter_notes") or "No additional call notes entered.")
 
             st.info(f"**Next Step:** {brief.get('recommended_next_step', '')}")
 

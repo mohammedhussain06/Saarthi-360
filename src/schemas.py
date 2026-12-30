@@ -57,5 +57,6 @@ class ClientBrief(BaseModel):
     partner_decision: str
     verified_match_summary: str
     key_strengths_with_proof: list[str]
-    gaps_and_call_notes: list[str]
+    skill_gaps: list[str]
+    recruiter_notes: str = ""
     recommended_next_step: str

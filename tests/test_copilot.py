@@ -169,7 +169,8 @@ def test_e2e_hitl_pause_and_resume():
     brief = resumed["client_brief"]
     assert brief["partner_decision"] == "Shortlist for Head Office"
     assert "100.0%" in brief["verified_match_summary"]
-    assert any("30 day notice" in line for line in brief["gaps_and_call_notes"])
+    assert brief["recruiter_notes"] == "30 day notice, fluent Hindi."
+    assert brief["skill_gaps"] == ["No major skill gaps identified."]
 
 
 def test_docx_upload_extracts_paragraphs_and_tables():

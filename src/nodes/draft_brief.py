@@ -32,9 +32,6 @@ def draft_brief(state: CopilotState) -> dict[str, Any]:
         else:
             gaps.append(f"Missing or unverified in CV: {req}")
 
-    if partner_notes:
-        gaps.append(f"Recruiter call notes: {partner_notes}")
-
     next_step = (
         "Submit candidate profile to Talent Corner Head Office / client for interview scheduling."
         if "shortlist" in decision.lower()
@@ -49,7 +46,8 @@ def draft_brief(state: CopilotState) -> dict[str, Any]:
             f"requirements ({cov}% evidence-backed coverage)."
         ),
         key_strengths_with_proof=strengths or ["No verified must-have quotes found in CV."],
-        gaps_and_call_notes=gaps or ["No major skill gaps identified."],
+        skill_gaps=gaps or ["No major skill gaps identified."],
+        recruiter_notes=partner_notes or "No additional call notes entered.",
         recommended_next_step=next_step,
     )
 
