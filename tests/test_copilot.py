@@ -289,3 +289,19 @@ def test_ui_partner_decision_starts_unselected_disables_submit_and_warns_below_5
     finalize_btn_after = next(b for b in at.button if b.label == "Finalize Submission Brief")
     assert finalize_btn_after.disabled is False
     assert any("50%" in w.value for w in at.warning)
+
+
+def test_quota_and_api_key_error_messages():
+    from app import _friendly_error_message
+
+    quota_msg = "The free AI quota is busy. Please try again in a minute."
+    assert _friendly_error_message(RuntimeError("HTTP 429 Too Many Requests")) == quota_msg
+    assert _friendly_error_message(RuntimeError("Quota exceeded for gemini-3.5-flash-lite")) == quota_msg
+    assert _friendly_error_message(RuntimeError("RESOURCE_EXHAUSTED: try later")) == quota_msg
+
+    key_msg = "Missing or invalid GEMINI_API_KEY in .env or Secrets."
+    assert _friendly_error_message(RuntimeError("Invalid API key provided")) == key_msg
+    assert _friendly_error_message(RuntimeError("PERMISSION_DENIED: bad credentials")) == key_msg
+
+    generic_msg = "Could not process the JD/CV right now. Please try again."
+    assert _friendly_error_message(RuntimeError("Unexpected gemini response format")) == generic_msg

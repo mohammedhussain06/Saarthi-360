@@ -101,6 +101,16 @@ def _format_brief_markdown(brief: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _friendly_error_message(exc: Exception) -> str:
+    """Map technical exceptions to plain-English user messages."""
+    msg = str(exc).lower()
+    if "429" in msg or "quota" in msg or "resource_exhausted" in msg:
+        return "The free AI quota is busy. Please try again in a minute."
+    if "api key" in msg or "api_key" in msg or "permission" in msg:
+        return "Missing or invalid GEMINI_API_KEY in .env or Secrets."
+    return "Could not process the JD/CV right now. Please try again."
+
+
 def _run_stream(payload: Any, thread_id: str) -> None:
     graph = get_copilot_graph()
     config = {"configurable": {"thread_id": thread_id}}
@@ -157,6 +167,7 @@ def main() -> None:
             "Franchise Recruitment Copilot for Talent Corner — "
             "AI preps the evidence, humans make the hiring decision."
         )
+        st.caption("Demo: please use sample or anonymised CVs. Nothing is stored.")
     with col_reset:
         if st.button("New Review", use_container_width=True):
             _reset_session()
@@ -250,8 +261,8 @@ def main() -> None:
             try:
                 _run_stream(Command(resume={"decision": decision, "notes": notes}), st.session_state.thread_id)
                 st.rerun()
-            except Exception:
-                st.session_state.run_error = "Could not finalize brief. Please try again."
+            except Exception as exc:
+                st.session_state.run_error = _friendly_error_message(exc)
                 st.rerun()
         return
 
@@ -346,11 +357,7 @@ def main() -> None:
                 _run_stream(build_initial_state(jd_text, cv_text), st.session_state.thread_id)
                 st.rerun()
             except Exception as exc:
-                msg = str(exc).lower()
-                if "api_key" in msg or "gemini" in msg:
-                    st.session_state.run_error = "Missing or invalid GEMINI_API_KEY in .env or Secrets."
-                else:
-                    st.session_state.run_error = "Could not process the JD/CV right now. Please try again."
+                st.session_state.run_error = _friendly_error_message(exc)
                 st.rerun()
 
 
