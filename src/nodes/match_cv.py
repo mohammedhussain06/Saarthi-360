@@ -16,7 +16,7 @@ _MATCH_PROMPT = """You compare a candidate's PII-redacted CV against must-have s
 STRICT RULES:
 1. Never invent skills or auto-reject anyone.
 2. For each `must_have_skill`, return `status` ('Matched', 'Partial', or 'Missing').
-3. If 'Matched' or 'Partial', copy an EXACT verbatim substring (`evidence_quote`) from the CV text. If not explicitly in the CV, mark 'Missing' with an empty quote.
+3. If 'Matched' or 'Partial', copy an EXACT verbatim substring (`evidence_quote`, at least 4 words) from a work, project, or certification line in the CV. A city name or contact line alone is never evidence of experience — do not quote header/contact lines or `[REDACTED_...]` placeholders. If not explicitly in the CV, mark 'Missing' with an empty quote.
 4. Provide up to 3 practical `follow_up_questions` for the Franchise Partner to ask on the phone.
 """
 

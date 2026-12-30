@@ -122,6 +122,31 @@ def test_quote_verifier_removes_hallucinated_skill_quotes():
     assert out["coverage_pct"] == 50.0
 
 
+def test_quote_verifier_rejects_header_contact_and_short_city_quotes():
+    strong_cv = Path("samples/bfsi_cv_strong.txt").read_text(encoding="utf-8")
+    redacted_cv, _ = redact_pii(strong_cv)
+    checks = [
+        {
+            "requirement": "Client Communication",
+            "status": "Matched",
+            "evidence_quote": "Email: [REDACTED_EMAIL] | Phone: [REDACTED_PHONE]",
+        },
+        {
+            "requirement": "Mumbai Local Market Experience",
+            "status": "Matched",
+            "evidence_quote": "Location: Mumbai, Maharashtra",  # Only 3 words (< 4)
+        },
+    ]
+    out = verify_cv_quotes(checks, redacted_cv)
+    assert out["unverified_claims_removed"] == [
+        "Client Communication",
+        "Mumbai Local Market Experience",
+    ]
+    assert out["matched_count"] == 0
+    assert out["missing_count"] == 2
+    assert out["coverage_pct"] == 0.0
+
+
 def test_e2e_hitl_pause_and_resume():
     set_llm_override(_FakeLLM())
     graph = build_graph()

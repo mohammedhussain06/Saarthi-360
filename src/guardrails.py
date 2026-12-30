@@ -64,7 +64,15 @@ def verify_cv_quotes(
 
         if status in {"Matched", "Partial"}:
             norm_quote = _normalize_ws(quote)
-            if not norm_quote or len(norm_quote) < 3 or norm_quote not in norm_cv:
+            word_count = len(norm_quote.split())
+            has_redacted = "[redacted_" in norm_quote
+            if (
+                not norm_quote
+                or len(norm_quote) < 3
+                or word_count < 4
+                or has_redacted
+                or norm_quote not in norm_cv
+            ):
                 unverified_removed.append(req)
                 verified_checks.append(
                     {
