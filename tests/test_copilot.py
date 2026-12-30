@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -83,6 +84,21 @@ def test_pii_redaction_strips_email_phone_url():
     assert "98201" not in cleaned
     assert "https://linkedin.com" not in cleaned
     assert counts == {"emails": 1, "urls": 1, "phones": 1}
+
+
+def test_pii_redaction_keeps_date_ranges_and_counts_strong_cv_phone():
+    text_with_dates = "Priority Banking RM, HDFC Bank, Mumbai (2019 - 2021) | Call 9820144510"
+    cleaned_dates, date_counts = redact_pii(text_with_dates)
+    assert "2019 - 2021" in cleaned_dates
+    assert "9820144510" not in cleaned_dates
+    assert date_counts["phones"] == 1
+
+    strong_cv = Path("samples/bfsi_cv_strong.txt").read_text(encoding="utf-8")
+    cleaned_cv, cv_counts = redact_pii(strong_cv)
+    assert "2019 - 2021" in cleaned_cv
+    assert cv_counts["phones"] == 1
+    assert cv_counts["emails"] == 1
+    assert cv_counts["urls"] == 1
 
 
 def test_quote_verifier_removes_hallucinated_skill_quotes():
