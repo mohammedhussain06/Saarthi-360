@@ -254,3 +254,38 @@ def test_decode_jd_sample_yields_consistent_must_have_count_across_two_runs():
 
     assert len(run1["must_have_skills"]) == len(run2["must_have_skills"])
     assert len(run1["must_have_skills"]) == 7
+
+
+def test_ui_partner_decision_starts_unselected_disables_submit_and_warns_below_50():
+    from streamlit.testing.v1 import AppTest
+
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    at = AppTest.from_file(str(app_path))
+    at.session_state["paused_payload"] = {
+        "jd_guide": {
+            "role_title": "Senior Relationship Manager",
+            "domain_summary": "Manages HNI portfolios.",
+            "red_flags_to_watch": [],
+            "screening_questions": [],
+        },
+        "cv_match": {
+            "coverage_pct": 25.0,
+            "skill_checks": [
+                {"requirement": "NISM Series V-A", "status": "Missing", "evidence_quote": ""},
+            ],
+            "follow_up_questions": ["Confirm NISM status."],
+            "unverified_claims_removed": [],
+        },
+        "pii_redactions": {"emails": 1, "phones": 1, "urls": 0},
+    }
+    at.run()
+
+    assert at.radio[0].value is None
+    finalize_btn = next(b for b in at.button if b.label == "Finalize Submission Brief")
+    assert finalize_btn.disabled is True
+    assert len(at.warning) == 0
+
+    at.radio[0].set_value("Shortlist for Head Office").run()
+    finalize_btn_after = next(b for b in at.button if b.label == "Finalize Submission Brief")
+    assert finalize_btn_after.disabled is False
+    assert any("50%" in w.value for w in at.warning)

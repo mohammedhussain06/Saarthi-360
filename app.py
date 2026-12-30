@@ -51,6 +51,8 @@ def _reset_session() -> None:
     st.session_state.final_state = None
     st.session_state.steps_log = []
     st.session_state.run_error = None
+    st.session_state.pop("partner_decision_radio", None)
+    st.session_state.pop("partner_notes_input", None)
 
 
 def _load_sample(cv_filename: str) -> None:
@@ -223,11 +225,12 @@ def main() -> None:
             decision = st.radio(
                 "Your Decision",
                 ["Shortlist for Head Office", "Hold / Needs Clarification"],
+                index=None,
                 horizontal=True,
                 key="partner_decision_radio",
             )
             coverage_pct = float(cv_match.get("coverage_pct", 0.0))
-            if coverage_pct < 50.0 and "shortlist" in decision.lower():
+            if decision and coverage_pct < 50.0 and "shortlist" in decision.lower():
                 st.warning(
                     f"Low verified coverage ({coverage_pct}% < 50%). "
                     "Please verify missing skills on the call and explain your reasoning in the notes below before shortlisting."
@@ -237,7 +240,11 @@ def main() -> None:
                 placeholder="e.g. Candidate confirmed notice period is 30 days and active NISM V-A license.",
                 key="partner_notes_input",
             )
-            submitted = st.button("Finalize Submission Brief", type="primary")
+            submitted = st.button(
+                "Finalize Submission Brief",
+                type="primary",
+                disabled=(decision is None),
+            )
 
         if submitted:
             try:
