@@ -18,7 +18,7 @@ class JDGuide(BaseModel):
 
     role_title: str = Field(description="Clean role title from the JD.")
     domain_summary: str = Field(description="2-sentence plain-English explanation of what this role actually does.")
-    must_have_skills: list[str] = Field(min_length=1, max_length=7, description="Non-negotiable requirements.")
+    must_have_skills: list[str] = Field(min_length=1, max_length=10, description="Non-negotiable requirements.")
     good_to_have_skills: list[str] = Field(default_factory=list, max_length=5, description="Bonus skills.")
     red_flags_to_watch: list[str] = Field(default_factory=list, max_length=4, description="Common mismatch signals.")
     screening_questions: list[ScreeningQuestion] = Field(

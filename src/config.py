@@ -42,6 +42,7 @@ def get_llm(model_name: Optional[str] = None) -> Any:
     primary = ChatGoogleGenerativeAI(
         model=chosen,
         api_key=GEMINI_API_KEY,
+        temperature=0,
         max_retries=2,
         rate_limiter=_RATE_LIMITER,
     )
@@ -50,6 +51,7 @@ def get_llm(model_name: Optional[str] = None) -> Any:
         fallback = ChatGoogleGenerativeAI(
             model=GEMINI_FALLBACK_MODEL,
             api_key=GEMINI_API_KEY,
+            temperature=0,
             max_retries=2,
             rate_limiter=_RATE_LIMITER,
         )

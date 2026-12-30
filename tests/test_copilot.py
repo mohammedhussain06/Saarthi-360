@@ -15,6 +15,7 @@ from langgraph.types import Command
 from src.config import set_llm_override
 from src.graph import build_graph, build_initial_state
 from src.guardrails import redact_pii, verify_cv_quotes
+from src.nodes.decode_jd import decode_jd
 from src.parsers import extract_text_from_upload
 from src.schemas import CVAnalysisLLM, JDGuide, ScreeningQuestion, SkillEvidence
 
@@ -208,3 +209,47 @@ def test_image_upload_uses_multimodal_ocr_and_handles_pdf(monkeypatch: pytest.Mo
     monkeypatch.setattr(parsers_mod, "PdfReader", _FakePdfReader)
     pdf_text = extract_text_from_upload("candidate.pdf", b"%PDF-1.4 fake")
     assert "Senior RM Mumbai" in pdf_text
+
+
+def test_decode_jd_sample_yields_consistent_must_have_count_across_two_runs():
+    sample_jd = Path("samples/bfsi_jd.txt").read_text(encoding="utf-8")
+
+    class _ConsistentDecodeLLM:
+        def with_structured_output(self, schema: Any) -> Any:
+            assert schema is JDGuide
+
+            class _Runner:
+                def invoke(self, messages: list[Any]) -> JDGuide:
+                    system_prompt = str(messages[0].content).lower()
+                    assert "split" in system_prompt
+                    assert "every" in system_prompt
+                    return JDGuide(
+                        role_title="Senior Relationship Manager — Wealth & BFSI (Mumbai)",
+                        domain_summary="Manages HNI wealth portfolios and regulatory compliance in Mumbai.",
+                        must_have_skills=[
+                            "4+ years in Wealth Management or Priority Banking with HNI clients",
+                            "Active NISM Series V-A Mutual Fund Distributor certification",
+                            "Proven track record managing AUM of INR 30 Cr or higher",
+                            "Strong knowledge of SEBI compliance",
+                            "Client risk profiling",
+                            "Fluent in English and Hindi",
+                            "Mumbai local market experience",
+                        ],
+                        good_to_have_skills=["PMS"],
+                        red_flags_to_watch=["Retail teller experience only"],
+                        screening_questions=[
+                            ScreeningQuestion(question="What AUM have you managed?", good_answer_hint="INR 30 Cr+ HNI."),
+                            ScreeningQuestion(question="Is your NISM Series V-A active?", good_answer_hint="Valid cert."),
+                            ScreeningQuestion(question="How do you run SEBI risk profiling?", good_answer_hint="Pre-onboarding KYC."),
+                        ],
+                    )
+
+            return _Runner()
+
+    set_llm_override(_ConsistentDecodeLLM())
+    state = build_initial_state(sample_jd, "")
+    run1 = decode_jd(state)["jd_guide"]
+    run2 = decode_jd(state)["jd_guide"]
+
+    assert len(run1["must_have_skills"]) == len(run2["must_have_skills"])
+    assert len(run1["must_have_skills"]) == 7

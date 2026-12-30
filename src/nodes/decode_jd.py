@@ -13,7 +13,7 @@ from src.state import CopilotState
 _DECODE_PROMPT = """You help Talent Corner franchise partners understand corporate job descriptions quickly.
 Given a JD:
 1. Summarize what the role actually does in 2 plain-English sentences (avoid jargon).
-2. Extract 3 to 7 `must_have_skills` and up to 5 `good_to_have_skills`.
+2. Extract `must_have_skills`: keep every single item from the JD's Must-Have / Required section—never drop one. If a single bullet packs several distinct requirements (for example, 'Fluent in English and Hindi; Mumbai local market experience'), split them into separate atomic items. Extract up to 5 `good_to_have_skills`.
 3. List up to 4 `red_flags_to_watch` during screening.
 4. Write 3 to 5 phone `screening_questions` that a non-technical recruiter can ask, each with a `good_answer_hint`.
 """
